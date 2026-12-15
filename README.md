@@ -2,6 +2,14 @@
 
 Ein Advanced Computer steuert den oeffentlichen Shopmonitor und den Adminmonitor hinter der Wand. Der Shop verkauft Lagerartikel gegen Bankguthaben, legt sie in eine Ausgabetruhe und meldet das neue Guthaben an die bestehende Casino-Rangliste. Die Bank-ID ist auf **6829** voreingestellt.
 
+## Dein vorhandener Aufbau
+
+In `shop_config.lua` sind das Lager `top` (Binnie-Maschine), die Ausgabetruhe `minecraft:ironchest_crystal_698`, der Shopmonitor `monitor_238`, der Adminmonitor `right`, das Laufwerk `drive_83`, der Lautsprecher `speaker_55` und das Bankmodem `left` eingetragen. `casino_1` ist weiterhin eine Beispiel-ATM-Kennung.
+
+Plethora behandelt `top` als Anschluss **am Computer**, die Transferziele aber aus Sicht des **Lagers**. Die Verbindung zur Crystal Chest ist deshalb noch nicht durch den Namen allein bewiesen. Vor einer Abbuchung prueft der Shop bei Plethora, ob die Ausgabetruhe unter ihrem eingestellten Namen in den Transferzielen des Lagers erscheint. Falls nicht, wird der Kauf ohne Abbuchung abgelehnt. Die Binnie-Maschine und die Crystal Chest koennen jeweils mit einem aktivierten Wired Modem an dasselbe Kabelnetz angeschlossen werden; falls das Lager dadurch einen Netzwerknamen erhaelt, diesen unter `stocks` anstelle von `top` eintragen. Bankserver **und Ranglistencomputer** muessen fuer ihre Rednet-Nachrichten ueber das eingestellte Modem `left` erreichbar sein.
+
+Zur Diagnose am Computer `lua` eingeben, dann `print(textutils.serialize(peripheral.getMethods('top')))` und `print(textutils.serialize(peripheral.call('top', 'getTransferLocations')))` ausfuehren. Letzteres muss `minecraft:ironchest_crystal_698` enthalten; `exit()` verlaesst Lua. Die Binnie-Maschine muss die Inventarmethoden `list`, `size`, `getItemMeta` und `pushItems` bereitstellen. Diese Pruefung veraendert keine Items.
+
 ## Tekkit SMP und CC:Tweaked 1.89
 
 Die [Tekkit-SMP-Modliste](https://www.technicpack.net/modpack/tekkit-smp/mods) nennt CC:Tweaked **1.89.2** und **Plethora Peripherals 1.2.3**. Plethora stellt in diesem Modpack bereits die benoetigte [Inventar-Schnittstelle](https://plethora.madefor.cc/methods.html) bereit. Der Shop unterstuetzt Plethoras `getItemMeta`, `list`, `size` und `pushItems` ebenso wie neuere CC:Tweaked-Inventare. Ein Modpack-Update und Lager-Turtles sind dafuer nicht erforderlich. Der konkrete Server kann abweichende Mods oder Einstellungen haben; der Aufbau muss dort getestet werden.
@@ -45,4 +53,4 @@ Vor der Abbuchung wird `/shop_open_purchase` geschrieben. Bei unklarer Bankantwo
 
 ## Pruefung
 
-`tests/shop_simulation.lua` simuliert Touch-Bedienung, Anmeldung, Preisfestlegung, Hinzufuegen und Entfernen im Warenkorb, Abbuchung, Warenausgabe und Ranglistenmeldung. Mit `SHOP_PLETHORA=1` simuliert er die aeltere Plethora-Schnittstelle und getrennte NBT-Varianten; mit `SHOP_TIMEOUT=1` die Sperre bei ausbleibender Bankantwort. Die Tests ersetzen keinen Praxistest im Minecraft-Aufbau; zuerst mit Testkonto und kleinen Betraegen testen.
+`tests/shop_simulation.lua` simuliert Touch-Bedienung, Anmeldung, Preisfestlegung, Hinzufuegen und Entfernen im Warenkorb, Abbuchung, Warenausgabe und Ranglistenmeldung. Mit `SHOP_PLETHORA=1` simuliert er die aeltere Plethora-Schnittstelle und getrennte NBT-Varianten; mit `SHOP_TIMEOUT=1` die Sperre bei ausbleibender Bankantwort. `SHOP_UNREACHABLE=1` prueft zusammen mit `SHOP_PLETHORA=1`, dass bei einem nicht erreichbaren Ausgabeziel keine Abbuchung erfolgt. Die Tests ersetzen keinen Praxistest im Minecraft-Aufbau; zuerst mit Testkonto und kleinen Betraegen testen.

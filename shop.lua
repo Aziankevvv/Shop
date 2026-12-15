@@ -32,7 +32,8 @@ assert(cfg.shopMonitor ~= cfg.adminMonitor, 'Zwei verschiedene Monitore einstell
 shop.setTextScale(0.5); admin.setTextScale(0.5)
 local sw, sh = shop.getSize(); local aw, ah = admin.getSize()
 assert(sw >= 51 and sh >= 21 and aw >= 51 and ah >= 21, 'Beide Monitore brauchen mindestens 51 x 21 Zeichen bei Textskalierung 0.5')
-local output = assert(peripheral.wrap(cfg.output), 'Ausgabetruhe fehlt')
+assert(type(cfg.output)=='string' and cfg.output~='', 'Ausgabetruhe in shop_config.lua bei output eintragen')
+local output = assert(peripheral.wrap(cfg.output), 'Ausgabetruhe fehlt: '..cfg.output)
 assert(type(output.list)=='function' and type(output.size)=='function', 'Ausgabetruhe ohne Inventar-API: Plethora und Wired Modems pruefen')
 local stockNames={}
 for _,name in ipairs(cfg.stocks) do
@@ -222,6 +223,30 @@ local function purchase()
       if outslot>output.size() then status='Ausgabetruhe zu klein'; return end
       local limit=math.min(r.max,output.getItemLimit and output.getItemLimit(outslot) or 64); if limit<1 then status='Ungueltige Ausgabetruhe'; return end
       local n=math.min(left,limit); plan[#plan+1]={key=r.key, name=r.label, count=n, output=outslot}; left=left-n; outslot=outslot+1
+    end
+  end
+  -- Plethora resolves transfer names relative to the source inventory. A
+  -- side like "top" on the computer is not automatically a valid target.
+  local checked={}
+  for _,r in ipairs(rows) do
+    for _,source in ipairs(r.slots) do
+      if not checked[source.inv] then
+        local inv=peripheral.wrap(source.inv)
+        if type(inv.getItemMeta)=='function' and type(inv.getItemDetail)~='function' then
+          if type(inv.getTransferLocations)~='function' then
+            status='Ausgabe nicht pruefbar: Admin'; astatus='Kein getTransferLocations: '..source.inv; return
+          end
+          local ok,locations=pcall(inv.getTransferLocations)
+          local found=false
+          if ok and type(locations)=='table' then
+            for _,location in pairs(locations) do if location==cfg.output then found=true; break end end
+          end
+          if not found then
+            status='Ausgabe nicht erreichbar: Admin'; astatus='Ausgabe '..cfg.output..' nicht Ziel von '..source.inv; return
+          end
+        end
+        checked[source.inv]=true
+      end
     end
   end
   if balance and amount>balance then status='Nicht genug Guthaben'; return end
