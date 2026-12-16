@@ -8,7 +8,7 @@ local function load(path, fallback)
   if not fs.exists(path) then return fallback end
   local f = assert(fs.open(path, 'r')); local s = f.readAll(); f.close()
   local ok, value = pcall(textutils.unserialize, s)
-  assert(ok and type(value) == 'table', 'Datei beschaedigt: '..path)
+  assert(ok and type(value) == 'table', 'Damaged file: '..path)
   return value
 end
 local function save(path, value)
@@ -27,24 +27,24 @@ local itemColors = load(colorsPath, {})
 local function locked()
   return fs.exists(journalPath) or fs.exists(journalPath..'.bak') or fs.exists(journalPath..'.new')
 end
-local shop = assert(peripheral.wrap(cfg.shopMonitor), 'Shopmonitor fehlt')
-local admin = assert(peripheral.wrap(cfg.adminMonitor), 'Adminmonitor fehlt')
-assert(cfg.shopMonitor ~= cfg.adminMonitor, 'Zwei verschiedene Monitore einstellen')
+local shop = assert(peripheral.wrap(cfg.shopMonitor), 'Shop monitor missing')
+local admin = assert(peripheral.wrap(cfg.adminMonitor), 'Admin monitor missing')
+assert(cfg.shopMonitor ~= cfg.adminMonitor, 'Configure two different monitors')
 shop.setTextScale(0.5)
 admin.setTextScale(1)
 local sw, sh = shop.getSize(); local aw, ah = admin.getSize()
 if aw<23 or ah<14 then admin.setTextScale(0.5); aw,ah=admin.getSize() end
-assert(sw >= 51 and sh >= 21 and aw >= 23 and ah >= 14, 'Shopmonitor mindestens 51 x 21, Adminmonitor mindestens 23 x 14 Zeichen')
-assert(type(cfg.output)=='string' and cfg.output~='', 'Ausgabetruhe in shop_config.lua bei output eintragen')
-local output = assert(peripheral.wrap(cfg.output), 'Ausgabetruhe fehlt: '..cfg.output)
-assert(type(output.list)=='function' and type(output.size)=='function', 'Ausgabetruhe ohne Inventar-API: Plethora und Wired Modems pruefen')
+assert(sw >= 51 and sh >= 21 and aw >= 23 and ah >= 14, 'Shop monitor needs 51 x 21; admin monitor needs 23 x 14 characters')
+assert(type(cfg.output)=='string' and cfg.output~='', 'Set output chest in shop_config.lua')
+local output = assert(peripheral.wrap(cfg.output), 'Output chest missing: '..cfg.output)
+assert(type(output.list)=='function' and type(output.size)=='function', 'Output inventory API missing: check Plethora and wired modems')
 local stockNames={}
 for _,name in ipairs(cfg.stocks) do
-  local p = assert(peripheral.wrap(name), 'Lager fehlt: '..name)
-  assert(not stockNames[name], 'Lager doppelt eingetragen: '..name); stockNames[name]=true
-  assert(name ~= cfg.output and type(p.list)=='function' and (type(p.getItemDetail)=='function' or type(p.getItemMeta)=='function') and type(p.pushItems)=='function', 'Lager ohne passende Inventar-API: '..name)
+  local p = assert(peripheral.wrap(name), 'Stock inventory missing: '..name)
+  assert(not stockNames[name], 'Duplicate stock inventory: '..name); stockNames[name]=true
+  assert(name ~= cfg.output and type(p.list)=='function' and (type(p.getItemDetail)=='function' or type(p.getItemMeta)=='function') and type(p.pushItems)=='function', 'Stock inventory API missing: '..name)
 end
-assert(peripheral.wrap(cfg.drive), 'Diskettenlaufwerk fehlt')
+assert(peripheral.wrap(cfg.drive), 'Disk drive missing')
 rednet.open(cfg.modem)
 local speaker = peripheral.wrap(cfg.speaker)
 local function tone(i)
@@ -61,13 +61,13 @@ local function celebrate(total)
     if level>=15 then sleep(0.15); pcall(speaker.playNote, 'pling', 1, 24) end
   end
 end
-local function cash(n) return string.format('%.0f', n or 0):reverse():gsub('(%d%d%d)', '%1.'):reverse():gsub('^%.','') end
+local function cash(n) return string.format('%.0f', n or 0):reverse():gsub('(%d%d%d)', '%1,'):reverse():gsub('^,','') end
 local function key(item, detail, legacy)
   if legacy then
     -- Plethora 1.12 supplies damage and nbtHash, while modern CC uses nbt.
     local damage=detail.damage
     if damage==nil then damage=item.metadata end
-    assert(damage~=nil, 'Plethora liefert keinen Item-Metadatenwert fuer '..tostring(item.name))
+    assert(damage~=nil, 'Plethora did not provide item metadata for '..tostring(item.name))
     return item.name..'|plethora:'..tostring(damage)..':'..tostring(detail.nbtHash or '')
   end
   return item.name..'|'..(item.nbt or '')
@@ -83,8 +83,8 @@ local function scan()
       local k=key(item,item,legacy); local row=map[k]
       if not row then
         local detail=(legacy and inv.getItemMeta(slot) or inv.getItemDetail(slot))
-        assert(type(detail)=='table', 'Artikelmetadaten fehlen in '..name..' Slot '..slot)
-        if legacy then assert(key(item,detail,true)==k, 'Artikel waehrend des Scans veraendert') end
+        assert(type(detail)=='table', 'Item details missing in '..name..' slot '..slot)
+        if legacy then assert(key(item,detail,true)==k, 'Item changed during scan') end
         row={key=k, name=item.name, nbt=item.nbt, label=detail.displayName or item.name, count=0, max=detail.maxCount or 64, slots={}}
         map[k]=row
       end
@@ -99,7 +99,7 @@ end
 local catalog, byKey = {}, {}
 local cart, current, page, apage = {}, 'welcome', 1, 1
 local account, cardLabel, pin, balance = nil, nil, '', nil
-local status, astatus = 'Diskette einlegen und START druecken', 'Item antippen, Preis eingeben'
+local status, astatus = 'Insert disk or press START', 'Tap an item to set its price'
 local selected, digits, cartPage, adminMode = nil, '', 1, 'price'
 local lastTouch, frame, pending, poisoned = os.clock(), false, nil, false
 local animFrame=0
@@ -108,7 +108,7 @@ local function refresh() catalog, byKey = scan() end
 local function reset(message)
   account, cardLabel, pin, balance = nil,nil,'',nil
   cart, current, page, cartPage = {},'welcome',1,1
-  status=message or 'Diskette einlegen und START druecken'
+  status=message or 'Insert disk or press START'
 end
 local function card()
   local ok, id=pcall(disk.getID,cfg.drive)
@@ -121,11 +121,11 @@ end
 local function acceptCard()
   local id,name=card(),label()
   local ok=pcall(disk.eject,cfg.drive)
-  if not ok then status='Diskettenauswurf fehlgeschlagen'; return end
-  if pending or account then status='Sitzung aktiv: Bitte warten'; return end
-  if not id then status='Keine gueltige Bankdiskette'; return end
+  if not ok then status='Failed to eject disk'; return end
+  if pending or account then status='Session active: please wait'; return end
+  if not id then status='Invalid bank disk'; return end
   account,cardLabel,pin=id,name,''
-  current='pin'; lastTouch=os.clock(); status='PIN eingeben'
+  current='pin'; lastTouch=os.clock(); status='Enter PIN'
 end
 local function offered()
   local t={} for _,r in ipairs(catalog) do if type(prices[r.key])=='number' and prices[r.key]>0 then t[#t+1]=r end end return t
@@ -168,7 +168,7 @@ local function shopFrame(title,subtitle)
 end
 local function directions()
   local arrow=frame and colors.yellow or colors.white
-  local left='vv AUSGABE vv'; local right='vv DISKETTE vv'
+  local left='vv OUTPUT vv'; local right='vv DISK DRIVE vv'
   local bg=current=='welcome' and colors.gray or colors.black
   drawText(shop,2,sh-3,left,arrow,bg)
   drawText(shop,sw-#right,sh-3,right,arrow,bg)
@@ -256,18 +256,46 @@ local function rouletteChip(x,y,w,h,body,phase)
   end)
 end
 local function dice(x,y,w,h,phase)
-  local face=({1,3,5,6})[math.floor(phase/2)%4+1]
+  local rotation=math.floor(phase/2)%8
+  local face=({1,2,3,4,5,6,4,2})[rotation+1]
+  local mirrored=rotation>=4
   fineArt(x,y,w,h,function(px,py,pw,ph)
-    if px==0 or py==0 or px==pw-1 or py==ph-1 then return '8' end
-    if px==1 or py==1 then return '0' end
-    if px==pw-2 or py==ph-2 then return '8' end
-    local function dot(a,b) return (px-a)^2+(py-b)^2<=2 end
-    local left,right=math.floor(pw*0.27),math.floor(pw*0.73)
-    local top,bottom=math.floor(ph*0.27),math.floor(ph*0.73)
-    local midX,midY=math.floor(pw/2),math.floor(ph/2)
-    local mark=(face%2==1 and dot(midX,midY)) or (face>=3 and (dot(left,top) or dot(right,bottom))) or
-      (face>=5 and (dot(right,top) or dot(left,bottom))) or (face==6 and (dot(left,midY) or dot(right,midY)))
-    return mark and 'f' or '0'
+    local xx=mirrored and (pw-1-px) or px
+    local depth=math.max(3,math.floor(pw*(rotation%3==1 and 0.30 or 0.22)))
+    local rise=math.max(1,math.floor(ph*0.18))
+    local left,right=1,pw-depth-2
+    local top,bottom=rise+1,ph-1
+    -- Keep a clear gap between the rows of pips, including on a six.
+    if xx>=left and xx<=right and py>=top and py<=bottom then
+      if xx==left or xx==right or py==top or py==bottom then return '8' end
+      local x1=left+math.max(2,math.floor((right-left)*0.27))
+      local x2=right-math.max(2,math.floor((right-left)*0.27))
+      -- Keep the top and bottom pips clear of the shaded outline. In the
+      -- larger die these rows also fall into separate 2x3 colour cells.
+      local y1,y2=ph>=15 and top+2 or top+1,ph>=15 and bottom-3 or bottom-1
+      local xm,ym=math.floor((left+right)/2),math.floor((top+bottom)/2)
+      local function pip(a,b) return math.abs(xx-a)<=1 and (py==b or (ph>=15 and py==b+1)) end
+      local mark=(face%2==1 and pip(xm,ym)) or (face>=2 and (pip(x1,y1) or pip(x2,y2))) or
+        (face>=4 and (pip(x2,y1) or pip(x1,y2))) or (face==6 and (pip(x1,ym) or pip(x2,ym)))
+      return mark and 'f' or '0'
+    end
+    -- Shaded side and upper faces form a cube; mirroring changes its angle.
+    if xx>right and xx<=right+depth then
+      local lift=math.floor((xx-right)*rise/depth)
+      local upper,lower=top-lift,bottom-lift
+      if py>=upper and py<=lower then
+        if xx==right+depth or py==upper or py==lower then return '7' end
+        return (xx==right+math.floor(depth/2) and py==math.floor((upper+lower)/2)) and 'f' or '8'
+      end
+    end
+    if xx>=left and xx<=right+depth then
+      local upper=top-rise
+      if xx<left+depth then upper=top-math.floor((xx-left)*rise/depth) end
+      local lower=top
+      if xx>right then lower=top-math.floor((xx-right)*rise/depth) end
+      if py>=upper and py<lower then return (py==upper) and '8' or '0' end
+    end
+    return '7'
   end)
 end
 local function aceCard(x,y,w,h,phase)
@@ -316,14 +344,14 @@ local function welcomeArt()
   local chipW=math.min(15,side-2); local chipH=sh>=25 and 7 or 5
   banknote(1,4+math.floor(bounce/2),noteW,noteH,animFrame)
   banknote(sw-noteW+1,4+math.floor((2-bounce)/2),noteW,noteH,animFrame+2)
-  local chipBase=sh>=25 and 12 or 9
+  local chipBase=sh>=25 and 11 or 9
   rouletteChip(2,chipBase+math.floor((2-bounce)/2),chipW,chipH,'e',animFrame)
   rouletteChip(sw-chipW,chipBase+math.floor(bounce/2),chipW,chipH,'b',animFrame+2)
   local freeStart=chipBase+chipH+1; local freeEnd=sh-4
-  local decoH=math.min(5,freeEnd-freeStart+1)
+  local decoH=math.min(6,freeEnd-freeStart+1)
   if decoH>=3 then
     local decoY=math.floor((freeStart+freeEnd-decoH+1)/2)
-    local diceW=math.min(8,side-2); local cardW=math.min(8,side-2)
+    local diceW=math.min(12,side-2); local cardW=math.min(12,side-2)
     dice(2,decoY,diceW,decoH,animFrame)
     aceCard(sw-cardW,decoY,cardW,decoH,animFrame)
   end
@@ -334,15 +362,15 @@ local function welcomeArt()
     '    $  $   $  $  $  $    ',
     ' $$$$  $   $  $$$$  $    ',
   }
-  centered(3,'*  WILLKOMMEN IM PAYOUT  *',colors.lightBlue)
+  centered(3,'*  WELCOME TO PAYOUT  *',colors.lightBlue)
   for i,line in ipairs(logo) do centered(3+i,line,frame and colors.yellow or colors.lime) end
-  local slogan=sw>=70 and (frame and '*  DEINE GEWINNE. DEINE AUSWAHL.  *' or '+  DEINE GEWINNE. DEINE AUSWAHL.  +') or '* GEWINNE & PREISE *'
+  local slogan=sw>=70 and (frame and '*  YOUR WINNINGS. YOUR CHOICE.  *' or '+  YOUR WINNINGS. YOUR CHOICE.  +') or '* WINNINGS & PRIZES *'
   centered(10,slogan,colors.white)
 end
 local palette={
-  {name='WEISS',value=colors.white}, {name='GELB',value=colors.yellow},
-  {name='GRUEN',value=colors.lime}, {name='ROT',value=colors.red},
-  {name='BLAU',value=colors.lightBlue}, {name='LILA',value=colors.purple},
+  {name='WHITE',value=colors.white}, {name='YELLOW',value=colors.yellow},
+  {name='GREEN',value=colors.lime}, {name='RED',value=colors.red},
+  {name='BLUE',value=colors.lightBlue}, {name='PURPLE',value=colors.purple},
   {name='ORANGE',value=colors.orange}, {name='PINK',value=colors.magenta},
 }
 local function itemColor(k)
@@ -371,30 +399,30 @@ local function pageSize() return math.floor((sh-9)/listRowHeight()) end
 local function renderShop()
   shopHits={}
   if current=='welcome' then
-    shopFrame('SHOP','DEIN CASINO SHOP  |  TOUCH TO EXPLORE')
+    shopFrame('SHOP','YOUR CASINO SHOP  |  TOUCH TO EXPLORE')
     welcomeArt()
     local x,y,w,h=startLayout()
-    shopButton(x,y,w,h,'>>  SHOP OEFFNEN  <<',colors.green,'start')
-    if y+5<sh then centered(y+5,sw>=70 and 'Diskette einlegen  |  5-stellige PIN' or 'DISKETTE + 5-STELLIGE PIN',colors.lightGray) end
-    if y+7<sh then centered(y+7,sw>=70 and 'Entdecken  +  Sammeln  +  Einkaufen' or 'EINKAUFEN & ABHOLEN',colors.lightBlue) end
+    shopButton(x,y,w,h,'>>  OPEN SHOP  <<',colors.green,'start')
+    if y+5<sh then centered(y+5,sw>=70 and 'Insert disk  |  5-digit PIN' or 'DISK + 5-DIGIT PIN',colors.lightGray) end
+    if y+7<sh then centered(y+7,sw>=70 and 'Explore  +  Collect  +  Shop' or 'SHOP & COLLECT',colors.lightBlue) end
   elseif current=='wait_card' then
-    shopFrame('LOGIN','DISKETTE EINLEGEN')
-    centered(math.floor(sh/2)-3,'BANKDISKETTE EINLEGEN',colors.yellow)
-    centered(math.floor(sh/2)-1,'Das Laufwerk wirft sie sofort wieder aus.',colors.white)
-    centered(math.floor(sh/2)+1,'Danach deine PIN eingeben.',colors.lightBlue)
-    local w=19; shopButton(math.floor((sw-w)/2)+1,sh-4,w,2,'ZURUECK',colors.red,'cancel')
+    shopFrame('LOGIN','INSERT DISK')
+    centered(math.floor(sh/2)-3,'INSERT BANK DISK',colors.yellow)
+    centered(math.floor(sh/2)-1,'The drive ejects it immediately.',colors.white)
+    centered(math.floor(sh/2)+1,'Then enter your PIN.',colors.lightBlue)
+    local w=19; shopButton(math.floor((sw-w)/2)+1,sh-4,w,2,'BACK',colors.red,'cancel')
   elseif current=='success' then
-    shopFrame('DANKE','EINKAUF ABGESCHLOSSEN')
-    centered(math.floor(sh/2)-4,'VIELEN DANK FUER DEINEN EINKAUF!',colors.yellow)
-    centered(math.floor(sh/2)-2,'<<  ITEMS AUS DER AUSGABE NEHMEN',colors.lime)
-    centered(math.floor(sh/2),'Du bist jetzt abgemeldet.',colors.white)
-    centered(math.floor(sh/2)+2,'Fuer einen weiteren Einkauf Diskette einlegen.',colors.lightBlue)
+    shopFrame('THANK YOU','PURCHASE COMPLETE')
+    centered(math.floor(sh/2)-4,'THANK YOU FOR YOUR PURCHASE!',colors.yellow)
+    centered(math.floor(sh/2)-2,'<<  COLLECT ITEMS FROM OUTPUT',colors.lime)
+    centered(math.floor(sh/2),'You are now signed out.',colors.white)
+    centered(math.floor(sh/2)+2,'Insert your disk to shop again.',colors.lightBlue)
     local x,y,w,h=startLayout(); y=math.max(y,math.floor(sh/2)+4)
     if y+h-1>=sh then y=sh-h end
-    shopButton(x,y,w,h,'ZUM START',colors.blue,'cancel')
+    shopButton(x,y,w,h,'HOME',colors.blue,'cancel')
   elseif current=='pin' then
-    shopFrame('LOGIN','BANKKARTE')
-    centered(4,'BANK PIN EINGEBEN',colors.yellow)
+    shopFrame('LOGIN','BANK CARD')
+    centered(4,'ENTER BANK PIN',colors.yellow)
     local slots={}
     for i=1,5 do slots[i]=i<=#pin and '*' or '-' end
     centered(6,table.concat(slots,'  '),colors.white)
@@ -404,25 +432,25 @@ local function renderShop()
       local col=(i-1)%3; local row=math.floor((i-1)/3)
       shopButton(x+col*(w+gap),y+row*(h+rowGap),w,h,k,k=='OK' and colors.green or (k=='C' and colors.red or colors.blue),'pin',k)
     end
-    if sh>=25 then centered(sh-5,'C = LOESCHEN  |  OK = ANMELDEN',colors.lightGray) end
-    local bw=17; shopButton(math.floor((sw-bw)/2)+1,sh-2,bw,2,'ABBRECHEN',colors.red,'cancel')
+    if sh>=25 then centered(sh-5,'C = DELETE  |  OK = SIGN IN',colors.lightGray) end
+    local bw=17; shopButton(math.floor((sw-bw)/2)+1,sh-2,bw,2,'CANCEL',colors.red,'cancel')
   elseif current=='confirm' then
-    shopFrame('KASSE','BITTE DEINEN WARENKORB PRUEFEN')
-    centered(5,'KAUF BESTAETIGEN',colors.yellow)
-    centered(8,'GESAMTBETRAG   $'..cash(total()),colors.lime)
-    centered(10,'Deine Items liegen danach in der Ausgabetruhe.',colors.lightBlue)
+    shopFrame('CHECKOUT','PLEASE REVIEW YOUR CART')
+    centered(5,'CONFIRM PURCHASE',colors.yellow)
+    centered(8,'TOTAL   $'..cash(total()),colors.lime)
+    centered(10,'Items will be placed in the output chest.',colors.lightBlue)
     local x,y,w,h=confirmLayout()
-    shopButton(x,y,w,h,'JETZT KAUFEN',colors.green,'purchase')
-    shopButton(x+w+2,y,w,h,'ZURUECK',colors.red,'back')
+    shopButton(x,y,w,h,'BUY NOW',colors.green,'purchase')
+    shopButton(x+w+2,y,w,h,'BACK',colors.red,'back')
   else
-    shopFrame(current=='cart' and 'WARENKORB' or 'KATALOG',current=='cart' and 'DEINE AUSWAHL' or 'ANGEBOTE')
+    shopFrame(current=='cart' and 'CART' or 'CATALOG',current=='cart' and 'YOUR CART' or 'OFFERS')
     local rows=current=='cart' and cartRows() or offered()
     local p=current=='cart' and cartPage or page
     local perPage=pageSize()
     local pages=math.max(1,math.ceil(#rows/perPage)); p=math.min(p,pages)
     if current=='cart' then cartPage=p else page=p end
-    bar(shop,3,'  '..(current=='cart' and 'DEINE AUSWAHL' or 'UNSERE ANGEBOTE')..'   |   SEITE '..p..' / '..pages,colors.blue,colors.white)
-    if #rows==0 then centered(6,current=='cart' and 'Dein Warenkorb ist noch leer.' or 'Noch keine Angebote vorhanden.',colors.lightGray) end
+    bar(shop,3,'  '..(current=='cart' and 'YOUR CART' or 'OUR OFFERS')..'   |   PAGE '..p..' / '..pages,colors.blue,colors.white)
+    if #rows==0 then centered(6,current=='cart' and 'Your cart is empty.' or 'No items available yet.',colors.lightGray) end
     local rowWidth=sw-2
     local controlWidth=math.max(4,math.min(8,math.floor((sw-8)/9)))
     local rowHeight=listRowHeight()
@@ -454,18 +482,18 @@ local function renderShop()
     local shown=math.min(perPage,math.max(0,#rows-(p-1)*perPage))
     local hintY=4+shown*rowHeight+1
     if shown>0 and hintY+2<=sh-6 then
-      centered(hintY,'[ + ]  IN DEN KORB    [ - ]  ENTFERNEN',colors.lightBlue)
-      centered(hintY+2,'AN DER KASSE ZAHLEN  |  LINKS ABHOLEN',colors.lightGray)
+      centered(hintY,'[ + ]  ADD TO CART    [ - ]  REMOVE',colors.lightBlue)
+      centered(hintY+2,'CHECK OUT  |  COLLECT ON THE LEFT',colors.lightGray)
     end
-    bar(shop,sh-4,'  KORB $'..cash(total())..'   |   KONTO $'..cash(balance),colors.gray,colors.lime)
-    local labels={'< SEITE','SEITE >',current=='cart' and 'ANGEBOTE' or 'KORB','KAUFEN','EXIT'}
+    bar(shop,sh-4,'  CART $'..cash(total())..'   |   BALANCE $'..cash(balance),colors.gray,colors.lime)
+    local labels={'< PREV','NEXT >',current=='cart' and 'OFFERS' or 'CART','BUY','EXIT'}
     local actions={'prev','next','toggle','checkout','end'}
     local backgrounds={colors.blue,colors.blue,colors.purple,colors.green,colors.red}
     local width=math.floor((sw-6)/5); local start=math.floor((sw-(width*5+4))/2)+1
     for i=1,5 do shopButton(start+(i-1)*(width+1),sh-2,width,2,labels[i],backgrounds[i],actions[i]) end
   end
   directions()
-  bar(shop,sh,locked() and '  SHOP GESPERRT: ADMIN PRUEFT BUCHUNG' or ('  '..status),locked() and colors.red or colors.gray)
+  bar(shop,sh,locked() and '  SHOP LOCKED: ADMIN CHECKING ORDER' or ('  '..status),locked() and colors.red or colors.gray)
 end
 local adminHits={}
 local function adminHit(x,y,w,h,action,value)
@@ -491,9 +519,9 @@ local function renderAdmin()
   admin.setBackgroundColor(colors.black); admin.clear()
   if selected then
     local r=byKey[selected]
-    bar(admin,1,' '..(r and r.label or 'ARTIKEL'),colors.black,colors.yellow)
+    bar(admin,1,' '..(r and r.label or 'ITEM'),colors.black,colors.yellow)
     if adminMode=='color' then
-      bar(admin,2,' FARBE IM SHOP',colors.gray,colors.yellow)
+      bar(admin,2,' SHOP COLOR',colors.gray,colors.yellow)
       local x,y,w=adminColorLayout()
       for i,c in ipairs(palette) do
         local col=(i-1)%2; local row=math.floor((i-1)/2)
@@ -502,9 +530,9 @@ local function renderAdmin()
         adminButton(x+col*(w+1),y+row*2,w,2,label,c.value,'color',c.value,fg)
       end
       local bw=math.min(aw-2,17)
-      adminButton(math.floor((aw-bw)/2)+1,ah-3,bw,3,'ZURUECK',colors.blue,'color_back')
+      adminButton(math.floor((aw-bw)/2)+1,ah-3,bw,3,'BACK',colors.blue,'color_back')
     else
-      bar(admin,2,' PREIS $'..(digits=='' and '0' or cash(tonumber(digits))),colors.gray,colors.yellow)
+      bar(admin,2,' PRICE $'..(digits=='' and '0' or cash(tonumber(digits))),colors.gray,colors.yellow)
       local x,y,w=adminKeyLayout()
       local keys={'1','2','3','4','5','6','7','8','9','C','0','OK'}
       for i,k in ipairs(keys) do
@@ -512,15 +540,15 @@ local function renderAdmin()
         adminButton(x+col*(w+1),y+row*2,w,2,k,k=='OK' and colors.green or (k=='C' and colors.red or colors.blue),'key',k)
       end
       local bw=math.floor((aw-3)/2)
-      adminButton(2,ah-3,bw,3,'FARBE',colors.purple,'choose_color')
-      adminButton(3+bw,ah-3,bw,3,'ZURUECK',colors.gray,'close')
+      adminButton(2,ah-3,bw,3,'COLOR',colors.purple,'choose_color')
+      adminButton(3+bw,ah-3,bw,3,'BACK',colors.gray,'close')
     end
   else
-    bar(admin,1,'  ADMIN / LAGER',colors.black,colors.yellow)
+    bar(admin,1,'  ADMIN / STOCK',colors.black,colors.yellow)
     local perPage=adminPageSize()
     local pages=math.max(1,math.ceil(#catalog/perPage)); apage=math.min(apage,pages)
-    bar(admin,2,' ARTIKEL ANTIPPEN',colors.gray,colors.yellow)
-    drawText(admin,2,3,'SEITE '..apage..' / '..pages,colors.lightBlue)
+    bar(admin,2,' TAP AN ITEM',colors.gray,colors.yellow)
+    drawText(admin,2,3,'PAGE '..apage..' / '..pages,colors.lightBlue)
     for i=1,perPage do
       local r=catalog[(apage-1)*perPage+i]
       if r then
@@ -536,34 +564,34 @@ local function renderAdmin()
     adminButton(x+bw+1,ah-3,bw,3,'>',colors.blue,'next')
     adminButton(x+2*(bw+1),ah-3,bw,3,'SCAN',colors.green,'refresh')
   end
-  bar(admin,ah,locked() and ' OFFENE BUCHUNG PRUEFEN' or (' '..astatus),locked() and colors.red or colors.gray)
+  bar(admin,ah,locked() and ' CHECK OPEN ORDER' or (' '..astatus),locked() and colors.red or colors.gray)
 end
 local function bank(kind, amount, callback)
-  if poisoned then callback(nil,'Neustart erforderlich'); return end
+  if poisoned then callback(nil,'Restart required'); return end
   if pending then return end
   local msg=kind=='bal' and {'bal',account,cfg.atm,pin} or {'wit',account,amount,cfg.atm,pin}
   pending={kind=kind, callback=callback, timer=os.startTimer(6)}
-  if not rednet.send(cfg.bank,msg,'banking') then local p=pending; pending=nil; poisoned=true; p.callback(nil,'Senden fehlgeschlagen') end
+  if not rednet.send(cfg.bank,msg,'banking') then local p=pending; pending=nil; poisoned=true; p.callback(nil,'Send failed') end
 end
 local function purchase()
-  if locked() then status='Offene Buchung: Admin kontaktieren'; return end
-  if not account then reset('Bitte neu anmelden'); return end
+  if locked() then status='Open order: contact admin'; return end
+  if not account then reset('Please sign in again'); return end
   refresh()
   local rows=cartRows(); local amount=total()
-  if confirmRevision~=priceRevision or confirmTotal~=amount then current='cart'; status='Preis geaendert: Bitte erneut pruefen'; return end
+  if confirmRevision~=priceRevision or confirmTotal~=amount then current='cart'; status='Price changed: please review'; return end
   for k,q in pairs(cart) do
-    if q>0 and (not byKey[k] or not prices[k]) then current='cart'; status='Artikel nicht mehr verfuegbar'; return end
+    if q>0 and (not byKey[k] or not prices[k]) then current='cart'; status='Item is no longer available'; return end
   end
-  if #rows==0 or amount<=0 or amount>MAX then status='Warenkorb oder Summe ungueltig'; return end
-  if next(output.list()) then status='Ausgabetruhe erst vollstaendig leeren'; return end
+  if #rows==0 or amount<=0 or amount>MAX then status='Invalid cart or total'; return end
+  if next(output.list()) then status='Please empty the output chest first'; return end
   local plan, outslot={},1
   for _,r in ipairs(rows) do
     local q=cart[r.key]
-    if not prices[r.key] or q>r.count then status='Bestand oder Preis hat sich geaendert'; return end
+    if not prices[r.key] or q>r.count then status='Stock or price has changed'; return end
     local left=q
     while left>0 do
-      if outslot>output.size() then status='Ausgabetruhe zu klein'; return end
-      local limit=math.min(r.max,output.getItemLimit and output.getItemLimit(outslot) or 64); if limit<1 then status='Ungueltige Ausgabetruhe'; return end
+      if outslot>output.size() then status='Output chest is too small'; return end
+      local limit=math.min(r.max,output.getItemLimit and output.getItemLimit(outslot) or 64); if limit<1 then status='Invalid output chest'; return end
       local n=math.min(left,limit); plan[#plan+1]={key=r.key, name=r.label, count=n, output=outslot}; left=left-n; outslot=outslot+1
     end
   end
@@ -576,7 +604,7 @@ local function purchase()
         local inv=peripheral.wrap(source.inv)
         if type(inv.getItemMeta)=='function' and type(inv.getItemDetail)~='function' then
           if type(inv.getTransferLocations)~='function' then
-            status='Ausgabe nicht pruefbar: Admin'; astatus='Kein getTransferLocations: '..source.inv; return
+            status='Cannot verify output: contact admin'; astatus='No getTransferLocations: '..source.inv; return
           end
           local ok,locations=pcall(inv.getTransferLocations)
           local found=false
@@ -584,20 +612,20 @@ local function purchase()
             for _,location in pairs(locations) do if location==cfg.output then found=true; break end end
           end
           if not found then
-            status='Ausgabe nicht erreichbar: Admin'; astatus='Ausgabe '..cfg.output..' nicht Ziel von '..source.inv; return
+            status='Output unreachable: contact admin'; astatus='Output '..cfg.output..' not a target for '..source.inv; return
           end
         end
         checked[source.inv]=true
       end
     end
   end
-  if balance and amount>balance then status='Nicht genug Guthaben'; return end
+  if balance and amount>balance then status='Insufficient balance'; return end
   local j={state='waiting_bank', account=account, name=cardLabel, amount=amount, plan=plan, time=os.epoch('utc')}
   save(journalPath,j)
-  status='Bankzahlung laeuft ...'
+  status='Processing bank payment ...'
   bank('wit',amount,function(ok,result)
-    if ok==nil then status='Bankantwort unklar: Admin prueft'; return end
-    if not ok then clearJournal(); status='Bank lehnt Zahlung ab: '..tostring(result); return end
+    if ok==nil then status='Uncertain bank response: contact admin'; return end
+    if not ok then clearJournal(); status='Bank declined payment: '..tostring(result); return end
     j.state='paid'; j.balance=tonumber(result); save(journalPath,j)
     if j.balance then lb.balance(j.account,j.name,j.balance) end
     balance=j.balance
@@ -605,7 +633,7 @@ local function purchase()
     local _, available=scan()
     for _,step in ipairs(j.plan) do
       local r=available[step.key]; local left=step.count
-      if not r then status='Ware fehlt: Admin prueft'; return end
+      if not r then status='Item missing: contact admin'; return end
       for _,source in ipairs(r.slots) do
         if left>0 and source.count>0 then
           j.state='delivering'; j.current=step; j.remaining=left; save(journalPath,j)
@@ -615,11 +643,11 @@ local function purchase()
           left=left-moved; j.remaining=left; save(journalPath,j)
         end
       end
-      if left>0 then status='Ausgabe unvollstaendig: Admin prueft'; return end
+      if left>0 then status='Incomplete delivery: contact admin'; return end
       j.current=nil; j.remaining=nil; step.delivered=true; save(journalPath,j)
     end
     j.state='complete'; save(journalPath,j); clearJournal()
-    reset('Vielen Dank! Ware aus der Ausgabe nehmen.'); current='success'
+    reset('Thank you! Collect items from output.'); current='success'
     refresh(); celebrate(amount)
   end)
 end
@@ -632,22 +660,22 @@ local function shopTouch(x,y)
     end
   end
   if action=='start' then
-    if card() then acceptCard() else current='wait_card'; status='Bitte Bankdiskette einlegen' end
+    if card() then acceptCard() else current='wait_card'; status='Please insert your bank disk' end
   elseif action=='cancel' then
     reset()
   elseif action=='pin' then
     local k=value
     if k=='C' then pin=pin:sub(1,-2)
     elseif k=='OK' and #pin>0 then
-      if not account then reset('Bitte neu anmelden'); return end
+      if not account then reset('Please sign in again'); return end
       local loginAccount=account
-      status='Bank wird kontaktiert ...'
+      status='Contacting bank ...'
       bank('bal',nil,function(ok,result)
-        if ok and account==loginAccount and tonumber(result) then balance=tonumber(result); lb.balance(account,cardLabel,balance); current='catalog'; page=1; refresh(); status='Artikel mit + / - auswaehlen'
-        else pin=''; status=ok==nil and 'Bank antwortet nicht; Neustart erforderlich' or 'Anmeldung fehlgeschlagen' end
+        if ok and account==loginAccount and tonumber(result) then balance=tonumber(result); lb.balance(account,cardLabel,balance); current='catalog'; page=1; refresh(); status='Use + / - to select items'
+        else pin=''; status=ok==nil and 'Bank did not respond; restart required' or 'Sign in failed' end
       end)
     elseif k and k~='OK' then
-      if #pin<5 then pin=pin..k else status='Maximal 5 Stellen' end
+      if #pin<5 then pin=pin..k else status='Maximum 5 digits' end
     end
   elseif action=='purchase' then purchase()
   elseif action=='back' then current='cart'
@@ -665,9 +693,9 @@ local function shopTouch(x,y)
     else page=math.min(math.max(1,math.ceil(#offered()/pageSize())),page+1) end
   elseif action=='toggle' then current=current=='cart' and 'catalog' or 'cart'
   elseif action=='checkout' then
-    if total()>0 then confirmRevision=priceRevision; confirmTotal=total(); current='confirm' else status='Warenkorb ist leer' end
+    if total()>0 then confirmRevision=priceRevision; confirmTotal=total(); current='confirm' else status='Cart is empty' end
   elseif action=='end' then
-    reset('Abgemeldet. Diskette fuer naechsten Einkauf einlegen.')
+    reset('Signed out. Insert a disk to shop again.')
   end
 end
 local function adminTouch(x,y)
@@ -678,22 +706,22 @@ local function adminTouch(x,y)
     end
   end
   if action=='select' then
-    selected=value; digits=tostring(prices[value] or ''); adminMode='price'; astatus='Preis eingeben'
+    selected=value; digits=tostring(prices[value] or ''); adminMode='price'; astatus='Enter price'
   elseif action=='key' then
     local k=value
     if k=='C' then digits=digits:sub(1,-2)
     elseif k=='OK' then
       local n=tonumber(digits) or 0
-      if n<=MAX then prices[selected]=n>0 and n or nil; save(pricesPath,prices); priceRevision=priceRevision+1; astatus='Preis gespeichert' end
+      if n<=MAX then prices[selected]=n>0 and n or nil; save(pricesPath,prices); priceRevision=priceRevision+1; astatus='Price saved' end
     elseif k and #digits<13 then digits=digits..k end
   elseif action=='choose_color' then adminMode='color'
   elseif action=='color_back' then adminMode='price'
   elseif action=='color' then
-    itemColors[selected]=value; save(colorsPath,itemColors); adminMode='price'; astatus='Farbe gespeichert'
-  elseif action=='close' then selected=nil; digits=''; adminMode='price'; astatus='Item antippen'
+    itemColors[selected]=value; save(colorsPath,itemColors); adminMode='price'; astatus='Color saved'
+  elseif action=='close' then selected=nil; digits=''; adminMode='price'; astatus='Tap an item'
   elseif action=='prev' then apage=math.max(1,apage-1)
   elseif action=='next' then apage=math.min(math.max(1,math.ceil(#catalog/adminPageSize())),apage+1)
-  elseif action=='refresh' then refresh(); astatus='Lager aktualisiert'
+  elseif action=='refresh' then refresh(); astatus='Stock refreshed'
   end
 end
 local function main()
@@ -714,8 +742,8 @@ local function main()
     elseif ev=='timer' and a==tick then
       animFrame=(animFrame+1)%3600; frame=math.floor(animFrame/2)%2==1
       tick=os.startTimer(current=='welcome' and 0.35 or 1)
-      if not pending and account and os.clock()-lastTouch>=cfg.idleSeconds then reset('Sitzung abgelaufen') end
-      if poisoned then status='Bankantwort unklar: Computer neu starten'; if current~='welcome' then reset(status) end end
+      if not pending and account and os.clock()-lastTouch>=cfg.idleSeconds then reset('Session expired') end
+      if poisoned then status='Uncertain bank response: restart computer'; if current~='welcome' then reset(status) end end
     end
     if poisoned then pending=nil end
   end
