@@ -163,30 +163,95 @@ local function shopButton(x,y,w,h,label,bg,action,value)
 end
 local function shopFrame(title,subtitle)
   shop.setBackgroundColor(colors.black); shop.clear()
-  bar(shop,1,'',frame and colors.purple or colors.blue)
-  centered(1,'*  P A Y O U T   /   '..title..'  *',colors.white,frame and colors.purple or colors.blue)
-  bar(shop,2,'',colors.gray)
-  centered(2,subtitle:sub(1,sw-4),colors.yellow,colors.gray)
+  centered(1,'P A Y O U T   /   '..title,colors.yellow,colors.black)
+  centered(2,subtitle:sub(1,sw-4),colors.lightGray,colors.black)
 end
 local function directions()
   local arrow=frame and colors.yellow or colors.white
   local left='vv AUSGABE vv'; local right='vv DISKETTE vv'
-  drawText(shop,2,sh-3,left,arrow,colors.black)
-  drawText(shop,sw-#right,sh-3,right,arrow,colors.black)
+  local bg=current=='welcome' and colors.gray or colors.black
+  drawText(shop,2,sh-3,left,arrow,bg)
+  drawText(shop,sw-#right,sh-3,right,arrow,bg)
 end
-local function sprite(x,y,lines,fg,bg)
-  for i,line in ipairs(lines) do drawText(shop,x,y+i-1,line,fg,bg) end
+-- CC:Tweaked blit draws a colour for every character cell. The shapes below
+-- are real 2D colour graphics, with no external image or library required.
+local function pixelRows(x,y,rows)
+  for i,row in ipairs(rows) do
+    local yy=y+i-1
+    if yy>=1 and yy<=sh and x>=1 and x<=sw then
+      row=row:sub(1,sw-x+1)
+      shop.setCursorPos(x,yy)
+      shop.blit(string.rep(' ',#row),string.rep('0',#row),row)
+    end
+  end
+end
+local function banknote(x,y,w,h)
+  local rows={}
+  for py=1,h do
+    local row={}
+    for px=1,w do
+      local border=py==1 or py==h or px==1 or px==w
+      local inner=py==2 or py==h-1 or px==2 or px==w-1
+      local medallion=math.abs(px-(w+1)/2)<=2 and math.abs(py-(h+1)/2)<=1
+      row[#row+1]=border and 'd' or (inner and '5' or (medallion and '8' or ((px+py)%4==0 and 'd' or '5')))
+    end
+    rows[#rows+1]=table.concat(row)
+  end
+  pixelRows(x,y,rows)
+  drawText(shop,x+2,y+1,'100',colors.white,colors.green)
+  drawText(shop,x+math.floor(w/2),y+math.floor(h/2),'$',colors.black,colors.lightGray)
+  drawText(shop,x+w-5,y+h-2,'100',colors.white,colors.green)
+end
+local function rouletteChip(x,y,w,h,body,phase)
+  local rows={}
+  local cx,cy=(w+1)/2,(h+1)/2
+  for py=1,h do
+    local row={}
+    for px=1,w do
+      local dx=(px-cx)/(w/2); local dy=(py-cy)/(h/2)
+      local d=dx*dx+dy*dy
+      local color='7' -- background: the casino carpet
+      if d<=1 then
+        if d>0.55 then color=((math.floor((px+py*2+phase)/3)%3)==0) and '0' or body
+        elseif d<0.2 then color='0'
+        else color=body end
+      end
+      row[#row+1]=color
+    end
+    rows[#rows+1]=table.concat(row)
+  end
+  pixelRows(x,y,rows)
+  drawText(shop,x+math.floor((w-3)/2),y+math.floor(h/2),'100',colors.black,colors.white)
+end
+local function welcomeBackdrop()
+  local side=math.min(20,math.floor((sw-27)/2))
+  local middle=sw-side*2
+  for y=3,sh-1 do
+    bar(shop,y,'',colors.gray)
+    drawText(shop,side+1,y,string.rep(' ',middle),colors.white,colors.black)
+    drawText(shop,1,y,' ',colors.white,colors.purple)
+    drawText(shop,sw,y,' ',colors.white,colors.purple)
+  end
+  -- A patterned casino carpet, with a clear central panel for the controls.
+  for y=4,sh-4,2 do
+    for x=3,side-1,5 do
+      local symbol=((x+y)%4==0) and '+' or '.'
+      drawText(shop,x,y,symbol,colors.lightGray,colors.gray)
+      drawText(shop,sw-x+1,y,symbol,colors.lightGray,colors.gray)
+    end
+  end
+  return side
 end
 local function welcomeArt()
+  local side=welcomeBackdrop()
   local bounce=animFrame%3
-  local billColor=frame and colors.lime or colors.green
-  local coinColor=frame and colors.yellow or colors.orange
-  local note={'+----------+','| $  100 $ |','|  PAYOUT  |','+----------+'}
-  local coin={'  .----.  ',' ( $$$$ ) ',' (  $$  ) ','  `----\'  '}
-  sprite(1,5+bounce,note,colors.white,billColor)
-  sprite(sw-11,5+(2-bounce),note,colors.white,billColor)
-  sprite(2,12+(2-bounce),coin,coinColor,colors.black)
-  sprite(sw-10,12+bounce,coin,coinColor,colors.black)
+  local noteW=math.min(18,side-1); local noteH=sh>=25 and 6 or 5
+  local chipW=math.min(15,side-2); local chipH=sh>=25 and 7 or 5
+  banknote(1,4+math.floor(bounce/2),noteW,noteH)
+  banknote(sw-noteW+1,4+math.floor((2-bounce)/2),noteW,noteH)
+  local chipBase=sh>=25 and 12 or 11
+  rouletteChip(2,chipBase+math.floor((2-bounce)/2),chipW,chipH,'e',animFrame)
+  rouletteChip(sw-chipW,chipBase+math.floor(bounce/2),chipW,chipH,'b',animFrame+2)
   local logo={
     ' $$$$  $   $  $$$$  $$$$ ',
     ' $     $   $  $  $  $  $ ',
@@ -351,7 +416,7 @@ local function renderAdmin()
   admin.setBackgroundColor(colors.black); admin.clear()
   if selected then
     local r=byKey[selected]
-    bar(admin,1,' '..(r and r.label or 'ARTIKEL'),frame and colors.purple or colors.blue)
+    bar(admin,1,' '..(r and r.label or 'ARTIKEL'),colors.black,colors.yellow)
     if adminMode=='color' then
       bar(admin,2,' FARBE IM SHOP',colors.gray,colors.yellow)
       local x,y,w=adminColorLayout()
@@ -376,7 +441,7 @@ local function renderAdmin()
       adminButton(3+bw,ah-3,bw,3,'ZURUECK',colors.gray,'close')
     end
   else
-    bar(admin,1,'  ADMIN / LAGER',frame and colors.purple or colors.blue)
+    bar(admin,1,'  ADMIN / LAGER',colors.black,colors.yellow)
     local perPage=adminPageSize()
     local pages=math.max(1,math.ceil(#catalog/perPage)); apage=math.min(apage,pages)
     bar(admin,2,' ARTIKEL ANTIPPEN',colors.gray,colors.yellow)
