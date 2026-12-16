@@ -24,6 +24,22 @@ local function clearJournal()
 end
 local prices = load(pricesPath, {})
 local itemColors = load(colorsPath, {})
+-- Lower numbers appear first. Missing or unknown colours use the white rank.
+local palette={
+  {name='PURPLE',value=colors.purple}, {name='PINK',value=colors.magenta},
+  {name='RED',value=colors.red}, {name='ORANGE',value=colors.orange},
+  {name='YELLOW',value=colors.yellow}, {name='GREEN',value=colors.lime},
+  {name='BLUE',value=colors.lightBlue}, {name='WHITE',value=colors.white},
+}
+local colorRanks={}
+for i,c in ipairs(palette) do colorRanks[c.value]=i end
+local function itemLess(a,b)
+  local ar=colorRanks[itemColors[a.key]] or #palette
+  local br=colorRanks[itemColors[b.key]] or #palette
+  if ar~=br then return ar<br end
+  if a.label~=b.label then return a.label<b.label end
+  return a.key<b.key
+end
 local function locked()
   return fs.exists(journalPath) or fs.exists(journalPath..'.bak') or fs.exists(journalPath..'.new')
 end
@@ -93,7 +109,7 @@ local function scan()
     end
   end
   local rows={} for _,r in pairs(map) do rows[#rows+1]=r end
-  table.sort(rows,function(a,b) if a.label==b.label then return a.key<b.key end return a.label<b.label end)
+  table.sort(rows,itemLess)
   return rows, map
 end
 local catalog, byKey = {}, {}
@@ -132,7 +148,7 @@ local function offered()
 end
 local function cartRows()
   local t={} for k,n in pairs(cart) do if n>0 and byKey[k] then t[#t+1]=byKey[k] end end
-  table.sort(t,function(a,b) return a.label<b.label end); return t
+  table.sort(t,itemLess); return t
 end
 local function total()
   local n=0 for k,q in pairs(cart) do n=n+(prices[k] or 0)*q end return n
@@ -367,12 +383,6 @@ local function welcomeArt()
   local slogan=sw>=70 and (frame and '*  YOUR WINNINGS. YOUR CHOICE.  *' or '+  YOUR WINNINGS. YOUR CHOICE.  +') or '* WINNINGS & PRIZES *'
   centered(10,slogan,colors.white)
 end
-local palette={
-  {name='WHITE',value=colors.white}, {name='YELLOW',value=colors.yellow},
-  {name='GREEN',value=colors.lime}, {name='RED',value=colors.red},
-  {name='BLUE',value=colors.lightBlue}, {name='PURPLE',value=colors.purple},
-  {name='ORANGE',value=colors.orange}, {name='PINK',value=colors.magenta},
-}
 local function itemColor(k)
   for _,c in ipairs(palette) do if c.value==itemColors[k] then return c.value end end
   return colors.white
@@ -525,7 +535,7 @@ local function renderAdmin()
       local x,y,w=adminColorLayout()
       for i,c in ipairs(palette) do
         local col=(i-1)%2; local row=math.floor((i-1)/2)
-        local label=(itemColors[selected]==c.value and '*' or '')..c.name
+        local label=(itemColors[selected]==c.value and '*' or '')..i..' '..c.name
         local fg=(c.value==colors.white or c.value==colors.yellow or c.value==colors.lime) and colors.black or colors.white
         adminButton(x+col*(w+1),y+row*2,w,2,label,c.value,'color',c.value,fg)
       end
@@ -717,7 +727,7 @@ local function adminTouch(x,y)
   elseif action=='choose_color' then adminMode='color'
   elseif action=='color_back' then adminMode='price'
   elseif action=='color' then
-    itemColors[selected]=value; save(colorsPath,itemColors); adminMode='price'; astatus='Color saved'
+    itemColors[selected]=value; save(colorsPath,itemColors); table.sort(catalog,itemLess); adminMode='price'; astatus='Color saved'
   elseif action=='close' then selected=nil; digits=''; adminMode='price'; astatus='Tap an item'
   elseif action=='prev' then apage=math.max(1,apage-1)
   elseif action=='next' then apage=math.min(math.max(1,math.ceil(#catalog/adminPageSize())),apage+1)
