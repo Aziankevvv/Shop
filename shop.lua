@@ -173,91 +173,122 @@ local function directions()
   drawText(shop,2,sh-3,left,arrow,bg)
   drawText(shop,sw-#right,sh-3,right,arrow,bg)
 end
--- CC:Tweaked blit draws a colour for every character cell. The shapes below
--- are real 2D colour graphics, with no external image or library required.
-local function pixelRows(x,y,rows)
-  for i,row in ipairs(rows) do
-    local yy=y+i-1
-    if yy>=1 and yy<=sh and x>=1 and x<=sw then
-      row=row:sub(1,sw-x+1)
+-- CC:Tweaked's 128..159 drawing characters each represent a 2 by 3 pixel
+-- mask. Each cell has two colours; a third colour is mapped to the nearer one.
+local rgb={['0']={240,240,240},['1']={242,178,51},['2']={229,127,216},['3']={153,178,242},
+  ['4']={222,222,108},['5']={127,204,25},['6']={242,178,204},['7']={76,76,76},
+  ['8']={153,153,153},['9']={76,153,178},a={178,102,229},b={51,102,204},
+  c={127,102,76},d={87,166,78},e={204,76,76},f={17,17,17}}
+local function distance(a,b)
+  local x,y=rgb[a],rgb[b]
+  return (x[1]-y[1])^2+(x[2]-y[2])^2+(x[3]-y[3])^2
+end
+local function fineArt(x,y,w,h,sample)
+  local pixelWidth,pixelHeight=w*2,h*3
+  for row=0,h-1 do
+    local yy=y+row
+    if yy>=1 and yy<=sh then
+      local chars,front,back={},{},{}
+      for col=0,w-1 do
+        local p,counts,order={},{},{}
+        for dy=0,2 do for dx=0,1 do
+          local c=sample(col*2+dx,row*3+dy,pixelWidth,pixelHeight)
+          p[#p+1]=c
+          if not counts[c] then counts[c]=0; order[#order+1]=c end
+          counts[c]=counts[c]+1
+        end end
+        table.sort(order,function(a,b) return counts[a]>counts[b] end)
+        local bg=order[1]; local fg=order[2] or bg
+        for i=1,6 do
+          if p[i]~=bg and p[i]~=fg then p[i]=distance(p[i],bg)<=distance(p[i],fg) and bg or fg end
+        end
+        if p[6]==fg and fg~=bg then fg,bg=bg,fg end
+        local mask=0
+        for i=1,5 do if p[i]==fg and fg~=bg then mask=mask+2^(i-1) end end
+        chars[#chars+1]=fg==bg and ' ' or string.char(128+mask)
+        front[#front+1]=fg; back[#back+1]=bg
+      end
       shop.setCursorPos(x,yy)
-      shop.blit(string.rep(' ',#row),string.rep('0',#row),row)
+      shop.blit(table.concat(chars),table.concat(front),table.concat(back))
     end
   end
 end
-local function banknote(x,y,w,h)
-  local rows={}
-  for py=1,h do
-    local row={}
-    for px=1,w do
-      local border=py==1 or py==h or px==1 or px==w
-      local inner=py==2 or py==h-1 or px==2 or px==w-1
-      local medallion=math.abs(px-(w+1)/2)<=2 and math.abs(py-(h+1)/2)<=1
-      row[#row+1]=border and 'd' or (inner and '5' or (medallion and '8' or ((px+py)%4==0 and 'd' or '5')))
-    end
-    rows[#rows+1]=table.concat(row)
-  end
-  pixelRows(x,y,rows)
-  drawText(shop,x+2,y+1,'100',colors.white,colors.green)
-  drawText(shop,x+math.floor(w/2),y+math.floor(h/2),'$',colors.black,colors.lightGray)
-  drawText(shop,x+w-5,y+h-2,'100',colors.white,colors.green)
+local glyphs={
+  ['0']={'111','101','101','101','111'}, ['1']={'010','110','010','010','111'},
+  ['$']={'010','111','110','011','111'}, ['A']={'010','101','111','101','101'},
+}
+local function ink(text,x,y,px,py)
+  local row=py-y+1
+  if row<1 or row>5 then return false end
+  local col=px-x
+  if col<0 then return false end
+  local letter=math.floor(col/4)+1; local part=col%4+1
+  if part>3 or letter>#text then return false end
+  local glyph=glyphs[text:sub(letter,letter)]
+  return glyph and glyph[row]:sub(part,part)=='1' or false
+end
+local function banknote(x,y,w,h,phase)
+  fineArt(x,y,w,h,function(px,py,pw,ph)
+    if px==0 or py==0 or px==pw-1 or py==ph-1 then return 'd' end
+    if px==2 or py==2 or px==pw-3 or py==ph-3 then return '0' end
+    if ink('100',3,4,px,py) or ink('100',pw-14,ph-9,px,py) then return '0' end
+    local dx=(px-pw/2)/(pw*0.19); local dy=(py-ph/2)/(ph*0.36)
+    local d=dx*dx+dy*dy
+    if d<0.50 then
+      if ink('$',math.floor(pw/2)-1,math.floor(ph/2)-2,px,py) then return 'd' end
+      return '0'
+    elseif d<0.75 then return 'd' end
+    if ((px+py+phase)%11)==0 then return '0' end
+    return ((px+py)%4==0) and 'd' or '5'
+  end)
 end
 local function rouletteChip(x,y,w,h,body,phase)
-  local rows={}
-  local cx,cy=(w+1)/2,(h+1)/2
-  for py=1,h do
-    local row={}
-    for px=1,w do
-      local dx=(px-cx)/(w/2); local dy=(py-cy)/(h/2)
-      local d=dx*dx+dy*dy
-      local color='7' -- background: the casino carpet
-      if d<=1 then
-        if d>0.55 then color=((math.floor((px+py*2+phase)/3)%3)==0) and '0' or body
-        elseif d<0.2 then color='0'
-        else color=body end
-      end
-      row[#row+1]=color
-    end
-    rows[#rows+1]=table.concat(row)
-  end
-  pixelRows(x,y,rows)
-  drawText(shop,x+math.floor((w-3)/2),y+math.floor(h/2),'100',colors.black,colors.white)
+  fineArt(x,y,w,h,function(px,py,pw,ph)
+    local dx=(px-(pw-1)/2)/(pw/2-1); local dy=(py-(ph-1)/2)/(ph/2-1)
+    local d=dx*dx+dy*dy
+    if d>1 then return '7' end
+    if d>0.86 then return 'f' end
+    if d>0.55 then return (math.floor((px+py*2+phase)/5)%3==0) and '0' or body end
+    if d>0.48 then return '0' end
+    if d>0.24 then return body end
+    if ink('100',math.floor((pw-11)/2),math.floor((ph-5)/2),px,py) then return 'f' end
+    return '0'
+  end)
 end
-local function dice(x,y,w,h)
-  local rows={}
-  local left=math.max(2,math.floor(w/4)); local right=w-left+1
-  local middle=math.floor((w+1)/2)
-  for py=1,h do
-    local row={}
-    for px=1,w do
-      local border=py==1 or py==h or px==1 or px==w
-      local pip=(py==2 and (px==left or px==right)) or
-        (py==math.floor((h+1)/2) and px==middle) or
-        (py==h-1 and (px==left or px==right))
-      row[#row+1]=pip and 'f' or (border and '8' or '0')
-    end
-    rows[#rows+1]=table.concat(row)
-  end
-  pixelRows(x,y,rows)
+local function dice(x,y,w,h,phase)
+  local face=({1,3,5,6})[math.floor(phase/2)%4+1]
+  fineArt(x,y,w,h,function(px,py,pw,ph)
+    if px==0 or py==0 or px==pw-1 or py==ph-1 then return '8' end
+    if px==1 or py==1 then return '0' end
+    if px==pw-2 or py==ph-2 then return '8' end
+    local function dot(a,b) return (px-a)^2+(py-b)^2<=2 end
+    local left,right=math.floor(pw*0.27),math.floor(pw*0.73)
+    local top,bottom=math.floor(ph*0.27),math.floor(ph*0.73)
+    local midX,midY=math.floor(pw/2),math.floor(ph/2)
+    local mark=(face%2==1 and dot(midX,midY)) or (face>=3 and (dot(left,top) or dot(right,bottom))) or
+      (face>=5 and (dot(right,top) or dot(left,bottom))) or (face==6 and (dot(left,midY) or dot(right,midY)))
+    return mark and 'f' or '0'
+  end)
 end
-local function aceCard(x,y,w,h)
-  local rows={}
-  local center=math.floor((w+1)/2)
-  for py=1,h do
-    local row={}
-    for px=1,w do
-      local border=py==1 or py==h or px==1 or px==w
-      local heart=(py==2 and (px==center-1 or px==center+1)) or
-        (py==3 and math.abs(px-center)<=1) or (py==4 and px==center)
-      row[#row+1]=heart and 'e' or (border and '8' or '0')
+local function aceCard(x,y,w,h,phase)
+  fineArt(x,y,w,h,function(px,py,pw,ph)
+    local shift=math.floor(phase/3)%2
+    local left,right=3+shift,pw-3
+    local top,bottom=1,ph-2
+    local behind=px>=1 and px<=pw-6 and py>=2 and py<=ph-1
+    if px<left or px>right or py<top or py>bottom then
+      if behind then return (px==1 or py==ph-1) and '8' or '3' end
+      return '7'
     end
-    rows[#rows+1]=table.concat(row)
-  end
-  pixelRows(x,y,rows)
-  if h>=5 then
-    drawText(shop,x+1,y+1,'A',colors.red,colors.white)
-    drawText(shop,x+w-2,y+h-2,'A',colors.red,colors.white)
-  end
+    if px==left or px==right or py==top or py==bottom then return '8' end
+    if ink('A',left+1,top+1,px,py) or ink('A',right-3,bottom-5,px,py) then return 'e' end
+    local hx=px-math.floor((left+right)/2)
+    local hy=py-(math.floor((top+bottom)/2)-2)
+    local lobes=(hx-2)^2+hy^2<=4 or (hx+2)^2+hy^2<=4
+    local point=hy>=0 and hy<=5 and math.abs(hx)<=5-hy
+    if lobes or point then return (math.floor(phase/2)%2==0) and 'e' or '6' end
+    return '0'
+  end)
 end
 local function welcomeBackdrop()
   local side=math.min(20,math.floor((sw-27)/2))
@@ -283,8 +314,8 @@ local function welcomeArt()
   local bounce=animFrame%3
   local noteW=math.min(18,side-1); local noteH=sh>=25 and 6 or 4
   local chipW=math.min(15,side-2); local chipH=sh>=25 and 7 or 5
-  banknote(1,4+math.floor(bounce/2),noteW,noteH)
-  banknote(sw-noteW+1,4+math.floor((2-bounce)/2),noteW,noteH)
+  banknote(1,4+math.floor(bounce/2),noteW,noteH,animFrame)
+  banknote(sw-noteW+1,4+math.floor((2-bounce)/2),noteW,noteH,animFrame+2)
   local chipBase=sh>=25 and 12 or 9
   rouletteChip(2,chipBase+math.floor((2-bounce)/2),chipW,chipH,'e',animFrame)
   rouletteChip(sw-chipW,chipBase+math.floor(bounce/2),chipW,chipH,'b',animFrame+2)
@@ -292,9 +323,9 @@ local function welcomeArt()
   local decoH=math.min(5,freeEnd-freeStart+1)
   if decoH>=3 then
     local decoY=math.floor((freeStart+freeEnd-decoH+1)/2)
-    local diceW=math.min(13,side-2); local cardW=math.min(11,side-2)
-    dice(2,decoY,diceW,decoH)
-    aceCard(sw-cardW,decoY,cardW,decoH)
+    local diceW=math.min(8,side-2); local cardW=math.min(8,side-2)
+    dice(2,decoY,diceW,decoH,animFrame)
+    aceCard(sw-cardW,decoY,cardW,decoH,animFrame)
   end
   local logo={
     ' $$$$  $   $  $$$$  $$$$ ',
