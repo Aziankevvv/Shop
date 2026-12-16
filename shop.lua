@@ -12,7 +12,10 @@ local function load(path, fallback)
   return value
 end
 local function save(path, value)
-  local f = assert(fs.open(path..'.new', 'w')); f.write(textutils.serialize(value)); f.close()
+  -- Serialize before creating the temporary file, so a serialization error
+  -- cannot leave an empty file that looks like an unfinished purchase.
+  local serialized = textutils.serialize(value)
+  local f = assert(fs.open(path..'.new', 'w')); f.write(serialized); f.close()
   if fs.exists(path..'.bak') then fs.delete(path..'.bak') end
   if fs.exists(path) then fs.move(path, path..'.bak') end
   fs.move(path..'.new', path)
@@ -646,7 +649,9 @@ local function purchase()
       if not r then status='Item missing: contact admin'; return end
       for _,source in ipairs(r.slots) do
         if left>0 and source.count>0 then
-          j.state='delivering'; j.current=step; j.remaining=left; save(journalPath,j)
+          -- CC's serializer rejects shared table references. Keep a separate
+          -- copy instead of pointing current at the same table as plan[].
+          j.state='delivering'; j.current={key=step.key,name=step.name,count=step.count,output=step.output}; j.remaining=left; save(journalPath,j)
           local inv=peripheral.wrap(source.inv)
           local moved=inv.pushItems(cfg.output,source.slot,math.min(left,source.count),step.output)
           moved=moved or 0; source.count=source.count-moved
