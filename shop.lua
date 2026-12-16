@@ -163,7 +163,7 @@ local function shopButton(x,y,w,h,label,bg,action,value)
 end
 local function shopFrame(title,subtitle)
   shop.setBackgroundColor(colors.black); shop.clear()
-  centered(1,'P A Y O U T   /   '..title,colors.yellow,colors.black)
+  if current~='welcome' then centered(1,'P A Y O U T   /   '..title,colors.yellow,colors.black) end
   centered(2,subtitle:sub(1,sw-4),colors.lightGray,colors.black)
 end
 local function directions()
@@ -223,6 +223,42 @@ local function rouletteChip(x,y,w,h,body,phase)
   pixelRows(x,y,rows)
   drawText(shop,x+math.floor((w-3)/2),y+math.floor(h/2),'100',colors.black,colors.white)
 end
+local function dice(x,y,w,h)
+  local rows={}
+  local left=math.max(2,math.floor(w/4)); local right=w-left+1
+  local middle=math.floor((w+1)/2)
+  for py=1,h do
+    local row={}
+    for px=1,w do
+      local border=py==1 or py==h or px==1 or px==w
+      local pip=(py==2 and (px==left or px==right)) or
+        (py==math.floor((h+1)/2) and px==middle) or
+        (py==h-1 and (px==left or px==right))
+      row[#row+1]=pip and 'f' or (border and '8' or '0')
+    end
+    rows[#rows+1]=table.concat(row)
+  end
+  pixelRows(x,y,rows)
+end
+local function aceCard(x,y,w,h)
+  local rows={}
+  local center=math.floor((w+1)/2)
+  for py=1,h do
+    local row={}
+    for px=1,w do
+      local border=py==1 or py==h or px==1 or px==w
+      local heart=(py==2 and (px==center-1 or px==center+1)) or
+        (py==3 and math.abs(px-center)<=1) or (py==4 and px==center)
+      row[#row+1]=heart and 'e' or (border and '8' or '0')
+    end
+    rows[#rows+1]=table.concat(row)
+  end
+  pixelRows(x,y,rows)
+  if h>=5 then
+    drawText(shop,x+1,y+1,'A',colors.red,colors.white)
+    drawText(shop,x+w-2,y+h-2,'A',colors.red,colors.white)
+  end
+end
 local function welcomeBackdrop()
   local side=math.min(20,math.floor((sw-27)/2))
   local middle=sw-side*2
@@ -245,13 +281,21 @@ end
 local function welcomeArt()
   local side=welcomeBackdrop()
   local bounce=animFrame%3
-  local noteW=math.min(18,side-1); local noteH=sh>=25 and 6 or 5
+  local noteW=math.min(18,side-1); local noteH=sh>=25 and 6 or 4
   local chipW=math.min(15,side-2); local chipH=sh>=25 and 7 or 5
   banknote(1,4+math.floor(bounce/2),noteW,noteH)
   banknote(sw-noteW+1,4+math.floor((2-bounce)/2),noteW,noteH)
-  local chipBase=sh>=25 and 12 or 11
+  local chipBase=sh>=25 and 12 or 9
   rouletteChip(2,chipBase+math.floor((2-bounce)/2),chipW,chipH,'e',animFrame)
   rouletteChip(sw-chipW,chipBase+math.floor(bounce/2),chipW,chipH,'b',animFrame+2)
+  local freeStart=chipBase+chipH+1; local freeEnd=sh-4
+  local decoH=math.min(5,freeEnd-freeStart+1)
+  if decoH>=3 then
+    local decoY=math.floor((freeStart+freeEnd-decoH+1)/2)
+    local diceW=math.min(13,side-2); local cardW=math.min(11,side-2)
+    dice(2,decoY,diceW,decoH)
+    aceCard(sw-cardW,decoY,cardW,decoH)
+  end
   local logo={
     ' $$$$  $   $  $$$$  $$$$ ',
     ' $     $   $  $  $  $  $ ',
