@@ -102,6 +102,7 @@ local account, cardLabel, pin, balance = nil, nil, '', nil
 local status, astatus = 'Diskette einlegen und START druecken', 'Item antippen, Preis eingeben'
 local selected, digits, cartPage, adminMode = nil, '', 1, 'price'
 local lastTouch, frame, pending, poisoned = os.clock(), false, nil, false
+local animFrame=0
 local priceRevision, confirmRevision, confirmTotal = 0, nil, nil
 local function refresh() catalog, byKey = scan() end
 local function reset(message)
@@ -165,12 +166,38 @@ local function shopFrame(title,subtitle)
   bar(shop,1,'',frame and colors.purple or colors.blue)
   centered(1,'*  P A Y O U T   /   '..title..'  *',colors.white,frame and colors.purple or colors.blue)
   bar(shop,2,'',colors.gray)
-  local maxTitle=math.max(0,sw-32)
-  centered(2,subtitle:sub(1,maxTitle),colors.yellow,colors.gray)
+  centered(2,subtitle:sub(1,sw-4),colors.yellow,colors.gray)
+end
+local function directions()
   local arrow=frame and colors.yellow or colors.white
-  drawText(shop,2,2,'<< AUSGABE',arrow,colors.gray)
-  local right='DISKETTE >>'
-  drawText(shop,sw-#right,2,right,arrow,colors.gray)
+  local left='vv AUSGABE vv'; local right='vv DISKETTE vv'
+  drawText(shop,2,sh-3,left,arrow,colors.black)
+  drawText(shop,sw-#right,sh-3,right,arrow,colors.black)
+end
+local function sprite(x,y,lines,fg,bg)
+  for i,line in ipairs(lines) do drawText(shop,x,y+i-1,line,fg,bg) end
+end
+local function welcomeArt()
+  local bounce=animFrame%3
+  local billColor=frame and colors.lime or colors.green
+  local coinColor=frame and colors.yellow or colors.orange
+  local note={'+----------+','| $  100 $ |','|  PAYOUT  |','+----------+'}
+  local coin={'  .----.  ',' ( $$$$ ) ',' (  $$  ) ','  `----\'  '}
+  sprite(1,5+bounce,note,colors.white,billColor)
+  sprite(sw-11,5+(2-bounce),note,colors.white,billColor)
+  sprite(2,12+(2-bounce),coin,coinColor,colors.black)
+  sprite(sw-10,12+bounce,coin,coinColor,colors.black)
+  local logo={
+    ' $$$$  $   $  $$$$  $$$$ ',
+    ' $     $   $  $  $  $  $ ',
+    ' $$$$  $$$$$  $  $  $$$$ ',
+    '    $  $   $  $  $  $    ',
+    ' $$$$  $   $  $$$$  $    ',
+  }
+  centered(3,'*  WILLKOMMEN IM PAYOUT  *',colors.lightBlue)
+  for i,line in ipairs(logo) do centered(3+i,line,frame and colors.yellow or colors.lime) end
+  local slogan=sw>=70 and (frame and '*  DEINE GEWINNE. DEINE AUSWAHL.  *' or '+  DEINE GEWINNE. DEINE AUSWAHL.  +') or '* GEWINNE & PREISE *'
+  centered(10,slogan,colors.white)
 end
 local palette={
   {name='WEISS',value=colors.white}, {name='GELB',value=colors.yellow},
@@ -199,24 +226,17 @@ local function confirmLayout()
   local w=math.min(22,math.floor((sw-7)/2))
   return math.floor((sw-(2*w+2))/2)+1,math.floor(sh*0.62),w,3
 end
-local function pageSize() return math.floor((sh-9)/2)*2 end
+local function listRowHeight() return sh>=33 and 2 or 1 end
+local function pageSize() return math.floor((sh-9)/listRowHeight()) end
 local function renderShop()
   shopHits={}
   if current=='welcome' then
     shopFrame('SHOP','DEIN CASINO SHOP  |  TOUCH TO EXPLORE')
-    local star=frame and colors.yellow or colors.lightBlue
-    for y=4,sh-2,3 do
-      drawText(shop,3,y,frame and '*' or '+',star)
-      drawText(shop,sw-3,y,frame and '+' or '*',star)
-    end
-    centered(4,'+  -  +  -  +  -  +',star)
-    centered(6,'WILLKOMMEN IM',colors.lightBlue)
-    centered(8,'P A Y O U T   S H O P',colors.yellow)
-    centered(10,'Deine Gewinne. Deine Auswahl.',colors.white)
+    welcomeArt()
     local x,y,w,h=startLayout()
     shopButton(x,y,w,h,'>>  SHOP OEFFNEN  <<',colors.green,'start')
-    if y+5<sh then centered(y+5,'Diskette einlegen  |  5-stellige PIN',colors.lightGray) end
-    if y+7<sh then centered(y+7,'Entdecken  +  Sammeln  +  Einkaufen',colors.lightBlue) end
+    if y+5<sh then centered(y+5,sw>=70 and 'Diskette einlegen  |  5-stellige PIN' or 'DISKETTE + 5-STELLIGE PIN',colors.lightGray) end
+    if y+7<sh then centered(y+7,sw>=70 and 'Entdecken  +  Sammeln  +  Einkaufen' or 'EINKAUFEN & ABHOLEN',colors.lightBlue) end
   elseif current=='wait_card' then
     shopFrame('LOGIN','DISKETTE EINLEGEN')
     centered(math.floor(sh/2)-3,'BANKDISKETTE EINLEGEN',colors.yellow)
@@ -263,37 +283,36 @@ local function renderShop()
     if current=='cart' then cartPage=p else page=p end
     bar(shop,3,'  '..(current=='cart' and 'DEINE AUSWAHL' or 'UNSERE ANGEBOTE')..'   |   SEITE '..p..' / '..pages,colors.blue,colors.white)
     if #rows==0 then centered(6,current=='cart' and 'Dein Warenkorb ist noch leer.' or 'Noch keine Angebote vorhanden.',colors.lightGray) end
-    local colWidth=math.floor((sw-3)/2)
-    local controlWidth=math.max(3,math.min(7,math.floor(colWidth/7)))
+    local rowWidth=sw-2
+    local controlWidth=math.max(4,math.min(8,math.floor((sw-8)/9)))
+    local rowHeight=listRowHeight()
     for i=1,perPage do
       local r=rows[(p-1)*perPage+i]
       if r then
         local q=cart[r.key] or 0
-        local col=(i-1)%2; local row=math.floor((i-1)/2)
-        local x=2+col*(colWidth+1); local y=4+row*2
-        local bg=row%2==0 and colors.gray or colors.black
-        local body=colWidth-(2*controlWidth+2)
-        for line=y,y+1 do drawText(shop,x,line,string.rep(' ',colWidth),colors.white,bg) end
-        local quantity=' x'..q
-        local labelWidth=math.max(1,body-#quantity)
-        local fullLabel='[*] '..r.label
-        local shortLabel=fullLabel:sub(1,labelWidth)
-        if #fullLabel>labelWidth and frame and labelWidth>4 then shortLabel='...'..fullLabel:sub(-(labelWidth-3)) end
-        local itemLabel=shortLabel..quantity
-        drawText(shop,x,y,itemLabel,itemColor(r.key),bg)
+        local x=2; local y=4+(i-1)*rowHeight
+        local bg=i%2==0 and colors.gray or colors.black
+        local body=rowWidth-(2*controlWidth+2)
+        for line=y,y+rowHeight-1 do drawText(shop,x,line,string.rep(' ',rowWidth),colors.white,bg) end
         local amount=current=='cart' and (prices[r.key] or 0)*q or prices[r.key]
         local price='$'..cash(amount)
-        if #price>body then price=string.format('$%.2fT',amount/1000000000000) end
-        local stock=' ['..r.count..']'
-        if #price+#stock<=body then price=price..stock end
-        drawText(shop,x,y+1,price:sub(1,body),colors.yellow,bg)
-        hit(x,y,body,2,'item',r.key)
-        shopButton(x+body+1,y,controlWidth,2,'-',colors.red,'remove',r.key)
-        shopButton(x+body+controlWidth+2,y,controlWidth,2,'+',colors.green,'add',r.key)
+        local suffix='  '..price..'  x'..q..' ['..r.count..']'
+        if #suffix>body-8 then suffix='  '..price..'  x'..q end
+        local labelWidth=math.max(1,body-(rowHeight==1 and #suffix or 0))
+        local fullLabel='[*] '..r.label
+        local offset=0
+        if #fullLabel>labelWidth then offset=animFrame % (#fullLabel-labelWidth+1) end
+        local shortLabel=fullLabel:sub(offset+1,offset+labelWidth)
+        drawText(shop,x,y,shortLabel,itemColor(r.key),bg)
+        if rowHeight==1 then drawText(shop,x+body-#suffix,y,suffix,colors.yellow,bg)
+        else drawText(shop,x,y+1,suffix:sub(3),colors.yellow,bg) end
+        hit(x,y,body,rowHeight,'item',r.key)
+        shopButton(x+body+1,y,controlWidth,rowHeight,'-',colors.red,'remove',r.key)
+        shopButton(x+body+controlWidth+2,y,controlWidth,rowHeight,'+',colors.green,'add',r.key)
       end
     end
     local shown=math.min(perPage,math.max(0,#rows-(p-1)*perPage))
-    local hintY=4+math.ceil(shown/2)*2+1
+    local hintY=4+shown*rowHeight+1
     if shown>0 and hintY+2<=sh-6 then
       centered(hintY,'[ + ]  IN DEN KORB    [ - ]  ENTFERNEN',colors.lightBlue)
       centered(hintY+2,'AN DER KASSE ZAHLEN  |  LINKS ABHOLEN',colors.lightGray)
@@ -305,6 +324,7 @@ local function renderShop()
     local width=math.floor((sw-6)/5); local start=math.floor((sw-(width*5+4))/2)+1
     for i=1,5 do shopButton(start+(i-1)*(width+1),sh-2,width,2,labels[i],backgrounds[i],actions[i]) end
   end
+  directions()
   bar(shop,sh,locked() and '  SHOP GESPERRT: ADMIN PRUEFT BUCHUNG' or ('  '..status),locked() and colors.red or colors.gray)
 end
 local adminHits={}
@@ -537,7 +557,7 @@ local function adminTouch(x,y)
   end
 end
 local function main()
-  refresh(); local tick=os.startTimer(1)
+  refresh(); local tick=os.startTimer(0.35)
   if card() then acceptCard() end
   while true do
     renderShop(); renderAdmin()
@@ -552,7 +572,8 @@ local function main()
     elseif ev=='timer' and pending and a==pending.timer then
       local p=pending; pending=nil; poisoned=true; p.callback(nil,'timeout')
     elseif ev=='timer' and a==tick then
-      frame=not frame; tick=os.startTimer(1)
+      animFrame=(animFrame+1)%3600; frame=math.floor(animFrame/2)%2==1
+      tick=os.startTimer(current=='welcome' and 0.35 or 1)
       if not pending and account and os.clock()-lastTouch>=cfg.idleSeconds then reset('Sitzung abgelaufen') end
       if poisoned then status='Bankantwort unklar: Computer neu starten'; if current~='welcome' then reset(status) end end
     end
